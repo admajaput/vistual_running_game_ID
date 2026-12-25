@@ -1,0 +1,22 @@
+{
+  "iklan": [
+    {
+      "teks": "PASANG IKLAN DI SINI",
+      "sub": "Dilihat sepanjang rute",
+      "warna": "#e8452c",
+      "tinta": "#fff6e6",
+      "gambar": "",
+      "gambar_kotak": "",
+      "sampai": ""
+    },
+    {
+      "teks": "BRAND KAMU DI SINI",
+      "sub": "Pas untuk pelari",
+      "warna": "#f0b429",
+      "tinta": "#12303a",
+      "gambar": "",
+      "gambar_kotak": "",
+      "sampai": ""
+    }
+  ]
+}
