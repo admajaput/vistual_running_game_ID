@@ -2,21 +2,23 @@
   "iklan": [
     {
       "teks": "PASANG IKLAN DI SINI",
-      "sub": "Dilihat sepanjang rute",
+      "sub": "runrame.pages.dev/iklan",
       "warna": "#e8452c",
       "tinta": "#fff6e6",
       "gambar": "",
       "gambar_kotak": "",
-      "sampai": ""
+      "sampai": "",
+      "sub_en": "runrame.pages.dev/ads"
     },
     {
       "teks": "BRAND KAMU DI SINI",
-      "sub": "Pas untuk pelari",
+      "sub": "runrame.pages.dev/iklan",
       "warna": "#f0b429",
       "tinta": "#12303a",
       "gambar": "",
       "gambar_kotak": "",
-      "sampai": ""
+      "sampai": "",
+      "sub_en": "runrame.pages.dev/ads"
     }
   ]
 }
