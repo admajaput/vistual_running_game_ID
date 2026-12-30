@@ -1,0 +1,86 @@
+/* Laporan email Runrame: harian dan mingguan.
+   1. Tempel KUNCI dari hasil supabase-laporan.sql di bawah ini.
+   2. Pilih fungsi "pasang" di atas, lalu klik Run. Cukup sekali. */
+const KUNCI = 'TEMPEL_KUNCI_DI_SINI';
+const EMAIL = 'asmaja113@gmail.com';
+const JAM_KIRIM = 7; // dikirim antara jam 7 dan 8 pagi
+
+const SUPA_URL = 'https://gdaxwvhtkovarkvvngxn.supabase.co';
+const SUPA_KEY = 'sb_publishable_TEJyY1yiOhRnoTc8LiagVg_NGvqkh3S';
+const ZONA = 'Asia/Jakarta';
+
+function pasang() {
+  if (KUNCI.indexOf('TEMPEL') === 0) throw new Error('KUNCI belum diisi. Salin dari hasil supabase-laporan.sql.');
+  ambil(1); // pastikan kuncinya benar sebelum jadwal dibuat
+  ScriptApp.getProjectTriggers().forEach(t => { if (['laporanHarian', 'laporanMingguan'].includes(t.getHandlerFunction())) ScriptApp.deleteTrigger(t); });
+  ScriptApp.newTrigger('laporanHarian').timeBased().everyDays(1).atHour(JAM_KIRIM).inTimezone(ZONA).create();
+  ScriptApp.newTrigger('laporanMingguan').timeBased().onWeekDay(ScriptApp.WeekDay.MONDAY).atHour(JAM_KIRIM).inTimezone(ZONA).create();
+  laporanHarian(); // contoh pertama langsung dikirim
+  laporanMingguan();
+}
+
+// Jalankan ini kalau mau berhenti menerima laporan
+function berhenti() {
+  ScriptApp.getProjectTriggers().forEach(t => { if (['laporanHarian', 'laporanMingguan'].includes(t.getHandlerFunction())) ScriptApp.deleteTrigger(t); });
+}
+
+function laporanHarian() { kirim(1); }
+function laporanMingguan() { kirim(7); }
+
+function ambil(hari) {
+  const r = UrlFetchApp.fetch(SUPA_URL + '/rest/v1/rpc/laporan', {
+    method: 'post', contentType: 'application/json', headers: { apikey: SUPA_KEY },
+    payload: JSON.stringify({ p_kunci: KUNCI, p_hari: hari }), muteHttpExceptions: true
+  });
+  if (r.getResponseCode() !== 200) throw new Error('Supabase menjawab ' + r.getResponseCode() + ': ' + r.getContentText().slice(0, 200));
+  return JSON.parse(r.getContentText());
+}
+
+function kirim(hari) {
+  let d;
+  try { d = ambil(hari); } catch (e) {
+    MailApp.sendEmail(EMAIL, 'Runrame: laporan gagal diambil', 'Laporan tidak bisa diambil dari Supabase.\n\n' + e.message + '\n\nCek apakah project Supabase masih aktif.');
+    throw e;
+  }
+  const isi = o => BARIS.forEach(b => { if (o[b[1]] == null) o[b[1]] = 0; });
+  isi(d.ini); isi(d.lalu);
+  const i = d.ini, minggu = hari > 1, rentang = minggu ? tgl(d.dari) + ' sampai ' + tgl(d.sampai) : tgl(d.sampai);
+  const judul = 'Runrame ' + (minggu ? 'mingguan' : 'harian') + ', ' + rentang + ': ' + i.kunjungan + ' kunjungan, ' + i.lari + ' lari';
+  MailApp.sendEmail({ to: EMAIL, subject: judul, body: teks(d, rentang), htmlBody: html(d, rentang, minggu), name: 'Laporan Runrame' });
+}
+
+const BARIS = [
+  ['Kunjungan', 'kunjungan'], ['Mulai lari, termasuk tamu', 'sesi_lari'], ['Online bersamaan terbanyak', 'puncak_online'],
+  ['Akun baru', 'akun_baru'], ['Lari tersimpan', 'lari'], ['Lari tamu, minimal 500 m', 'jam_tamu'], ['Orang yang lari', 'pelari'], ['Total km', 'km'],
+  ['Lari terjauh (km)', 'terjauh'], ['Lari memakai jam', 'pakai_jam'], ['Lari bareng teman', 'bareng'],
+  ['Klik Sambungkan jam', 'jam_klik'], ['✓ Tersambung penuh', 'jam_ok'], ['✓ Tersambung, detak jantung saja', 'jam_hr'],
+  ['✗ Browser tidak mendukung', 'jam_tanpa_bt'], ['✗ Jam tidak dipilih atau tidak muncul', 'jam_batal'], ['✗ Bluetooth mati atau ditolak', 'jam_izin'],
+  ['✗ Jam tidak mengirim data', 'jam_kosong'], ['✗ Putus saat menyambung', 'jam_gagal']
+];
+const angka = v => String(v).replace('.', ',');
+const beda = (a, b) => { const q = Math.round((a - b) * 10) / 10; return q > 0 ? '+' + angka(q) : q < 0 ? '−' + angka(-q) : 'sama'; };
+const HARI = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'], BULAN = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+function tgl(s) { const p = s.split('-').map(Number); return HARI[new Date(Date.UTC(p[0], p[1] - 1, p[2])).getUTCDay()] + ' ' + p[2] + ' ' + BULAN[p[1] - 1]; }
+
+function teks(d, rentang) {
+  return 'Runrame, ' + rentang + '\n\n' + BARIS.map(b => b[0] + ': ' + angka(d.ini[b[1]]) + ' (' + beda(d.ini[b[1]], d.lalu[b[1]]) + ')').join('\n') +
+    '\n\nSejak awal: ' + d.total.akun + ' akun, ' + d.total.lari + ' lari, ' + angka(d.total.km) + ' km';
+}
+
+function html(d, rentang, minggu) {
+  const td = 'padding:9px 0;border-bottom:1px solid #e6dcc4;', kn = td + 'text-align:right;';
+  const baris = BARIS.map(b => {
+    const a = d.ini[b[1]], l = d.lalu[b[1]], w = a > l ? '#1f7a45' : a < l ? '#b5341f' : '#5c6f76';
+    return '<tr><td style="' + td + '">' + b[0] + '</td><td style="' + kn + 'font-weight:700">' + angka(a) + '</td><td style="' + kn + 'width:80px;color:' + w + '">' + beda(a, l) + '</td></tr>';
+  }).join('');
+  let hari = '';
+  if (minggu) {
+    const mx = Math.max(1, ...d.per_hari.map(h => h.d.kunjungan));
+    hari = '<h2 style="font-size:18px;margin:28px 0 8px">Per hari</h2><table style="width:100%;border-collapse:collapse;font-size:15px"><tr><td></td><td style="color:#5c6f76">Kunjungan</td><td style="text-align:right;color:#5c6f76">Lari</td><td style="text-align:right;color:#5c6f76">Km</td></tr>' +
+      d.per_hari.map(h => '<tr><td style="padding:5px 10px 5px 0;white-space:nowrap">' + tgl(h.hari) + '</td><td style="width:55%"><div style="display:inline-block;vertical-align:middle;height:12px;border-radius:3px;background:#2a8fa0;width:' + Math.round(h.d.kunjungan / mx * 75) + '%"></div> ' + h.d.kunjungan + '</td><td style="text-align:right">' + h.d.lari + '</td><td style="text-align:right">' + angka(h.d.km) + '</td></tr>').join('') + '</table>';
+  }
+  return '<div style="background:#fff6e6;color:#12303a;font-family:Arial,sans-serif;font-size:16px;line-height:1.45;padding:28px 24px;max-width:560px">' +
+    '<h1 style="font-size:28px;margin:0">Runrame</h1><p style="margin:4px 0 20px">Laporan ' + (minggu ? 'mingguan' : 'harian') + ', ' + rentang + '</p>' +
+    '<table style="width:100%;border-collapse:collapse"><tr><td></td><td></td><td style="text-align:right;font-size:13px;color:#5c6f76">vs ' + (minggu ? 'minggu lalu' : 'hari sebelumnya') + '</td></tr>' + baris + '</table>' + hari +
+    '<p style="margin:26px 0 0"><b>Sejak awal:</b> ' + d.total.akun + ' akun, ' + d.total.pelari + ' orang pernah lari, ' + d.total.lari + ' lari, ' + angka(d.total.km) + ' km.</p></div>';
+}
